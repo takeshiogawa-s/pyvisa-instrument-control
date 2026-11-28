@@ -1,0 +1,20 @@
+# ==============================================================================
+# Bench Configuration Template (Logical Name <-> VISA Address <-> Profile YAML)
+# ==============================================================================
+# pyvisa-py を使う場合は "@py"、NI-VISA 等を使う場合は "" を指定してください。
+visa_backend: "@py"
+
+instruments:
+  # 論理名: Pythonコードからはこの名前で機器を取得します（VISAアドレスをコードに書かないこと）
+  power_supply1:
+    # VISAリソース文字列を直接指定します:
+    #   VXI-11:   "TCPIP0::<IP>::INSTR"
+    #   Socket:   "TCPIP0::<IP>::<PORT>::SOCKET"
+    #   USB-TMC:  "USB0::0x0000::0x0000::SERIAL::INSTR"
+    address: "TCPIP0::192.168.0.14::INSTR"
+    # instruments/ フォルダ配下の機器プロファイルYAMLファイル名
+    profile: "vendor_power_supply.yaml"
+
+  scope1:
+    address: "TCPIP0::192.168.0.13::INSTR"
+    profile: "vendor_oscilloscope.yaml"

@@ -10,7 +10,7 @@ description: >
 # Instrument Profile Builder Skill
 
 このSkillは、メーカーの取扱説明書（PDF・テキスト・Markdown）やSCPIコマンドリストから、
-制御コード生成Skill（`pyvisa-fleet-coder`）が参照する**機器プロファイルYAML**を作成します。
+制御コード生成Skill（`pyvisa-coder`）が参照する**機器プロファイルYAML**を作成します。
 
 ## 対象カテゴリとテンプレート
 

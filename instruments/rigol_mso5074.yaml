@@ -393,6 +393,51 @@ extra_commands:
       param: "state"
       map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
 
+  # --- スクリーンショット本体／USB保存（:SAVE:IMAGe 系、p.2-125〜2-127） ---
+  save_image:
+    scpi: ":SAVE:IMAG {path}"
+    params:
+      # 保存先ドライブ＋拡張子付きファイル名（.bmp/.png/.jpg/.tif）。例: 内部メモリ "C:\\capture.png" / 外部USB "D:\\capture.png"（同名上書き）
+      path: { type: str }
+    needs_opc: false            # 完了確認には query_save_status (:SAVE:STAT?) をポーリングし 1 を確認すること
+    timeout_override_ms: 20000
+
+  set_save_image_type:
+    scpi: ":SAVE:IMAG:TYPE {image_type}"
+    params:
+      image_type: { type: enum, values: ["BMP24", "JPEG", "PNG", "TIFF"] }
+    verify:
+      scpi: ":SAVE:IMAG:TYPE?"
+      param: "image_type"
+
+  set_save_image_invert:
+    scpi: ":SAVE:IMAG:INV {state}"
+    params:
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ":SAVE:IMAG:INV?"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  set_save_image_color:
+    scpi: ":SAVE:IMAG:COL {color}"
+    params:
+      color: { type: enum, values: ["COL", "GRAY"] }
+    verify:
+      scpi: ":SAVE:IMAG:COL?"
+      param: "color"
+      map: { "COL": ["COL", "COLOR"], "GRAY": ["GRAY"] }
+
+  query_save_status:
+    scpi: ":SAVE:STAT?"         # 戻り値: 0 または 1（保存完了時 1）
+    returns: { type: int }
+
+  query_display_data:
+    scpi: ":DISP:DATA?"         # p.2-64: 画面スクリーンショットを .bmp 形式の IEEE 488.2 バイナリブロックで返す（引数なし）
+    returns: { type: bytes }
+    expect_termination: false   # VXI-11 (::INSTR) では末尾 \n なしの EOI 終端となるため false が必須
+    timeout_override_ms: 20000
+
 quirks:
   - "Single取り込み完了判定: :SING 後に *OPC? は未完了だと 0 を返す仕様（p.2-73）かつ *WAI は互換性用のダミーで機能しない（p.2-74）。そのため single_acquire の完了待ちには query_acq_state (:TRIG:STAT?) をポーリングし、応答が 'STOP' になるのを確認すること（応答値: TD, WAIT, RUN, AUTO, STOP）。"
   - "エッジトリガ設定手順: set_trigger_edge は複数コマンドが必要なため scpi: null としている。set_trigger_mode(mode='EDGE') → set_trigger_edge_source → set_trigger_edge_slope (POS/NEG/RFAL) → set_trigger_edge_level の順に送信すること。"
@@ -404,4 +449,5 @@ quirks:
   - "メモリ長の上限: :ACQ:MDEP の最大値は有効ch数依存（1ch: 200M, ハーフch: 100M, 全ch: 50M）。なお 200Mpts はメモリ長拡張オプション（RL2）に依存する場合があるため実機オプション構成を確認すること。"
   - "計測・録画の前提条件: 自動計測ソースには表示ON (:CHAN<n>:DISP ON) のチャンネルのみ有効。:MEAS:MODE PREC は最大 200 Mpts 計測だが波形リフレッシュレートが低下する。波形録画機能 (:RECord) が有効または再生中は :SING や前面 RUN/STOP が無効。"
   - "ローカル復帰: :SYST:LOC 相当のコマンドは取説に未記載。前面パネルロック解除には :SYST:LOCK OFF を使用する。"
-  - "バイナリ波形転送の除外: 本プロファイルはスカラー計測専用のため :WAVeform:* および :DISPlay:DATA? 等のバイナリデータ取得コマンドは収録していない。"
+  - "バイナリ転送の範囲: 波形データ転送 (:WAVeform:*) は引き続き除外しているが、PCへのスクリーンショット保存用途に限り :DISP:DATA?（.bmp 形式の IEEE 488.2 バイナリブロック返却）を収録している。VXI-11 (::INSTR) 接続ではバイナリブロック末尾に \\n が付加されず EOI で終了するため expect_termination: false を指定すること（true のままだと末尾 1 バイト待ちで VI_ERROR_TMO になる）。PNG 等で保存する場合は PC 側で変換すること。"
+  - "画像本体保存 (:SAVE:IMAG): <path> には保存先ドライブと拡張子 (.bmp/.png/.jpg/.tif) 付きファイル名を指定する（内部メモリ: local Disk C 例 C:\\capture.png、外部USBメモリ: Disk D 例 D:\\capture.png。同名ファイルは上書き）。完了確認は *OPC? ではなく query_save_status (:SAVE:STAT?) をポーリングして 1 を確認すること。なお本体内部メモリ C: のパス区切り（\\ と /）や書込み可否は実機で事前確認すること。"

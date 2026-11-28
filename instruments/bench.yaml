@@ -8,7 +8,3 @@ instruments:
   scope1:
     address: "TCPIP0::192.168.0.13::INSTR"
     profile: "rigol_mso5074.yaml"
-
-  power_supply1:
-    address: "TCPIP0::192.168.0.14::INSTR"
-    profile: "siglent_spd4323x.yaml"

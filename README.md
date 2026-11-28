@@ -13,14 +13,14 @@
 │       ├── electronic_load.yaml
 │       ├── dmm.yaml
 │       └── oscilloscope.yaml
-└── pyvisa-fleet-coder/                  # Skill B: 機器YAML -> 複数台制御コード生成
+└── pyvisa-coder/                          # Skill B: 機器YAML -> 複数台制御コード生成
     ├── SKILL.md
     ├── templates/
-    │   ├── instrument_fleet.py          # 複数台管理・一括 *IDN? 検証・優先順安全停止
+    │   ├── instruments-template.py      # 複数台管理・一括 *IDN? 検証・優先順安全停止
     │   ├── bench_config.yaml            # ベンチ接続設定の雛形
-    │   └── measurement_script_example.py
+    │   └── example.py                   # main.py の雛形
     └── references/
-        └── scpi_guidelines.md
+        └── coding_guidelines.md
 ```
 
 ## 前提パッケージ
@@ -34,6 +34,6 @@ pip install pyvisa pyvisa-py pyyaml
 1. `.agents/skills/` をプロジェクトルートに配置します。
 2. **Skill A (`instrument-profile-builder`)** にメーカー取扱説明書やコマンドリストを渡し、機器ごとのプロファイル YAML を `instruments/<メーカー>_<型番>.yaml` として作成します。
 3. `instruments/bench.yaml` を作成し、論理名・VISAアドレス・機器プロファイルYAMLを紐付けます（`templates/bench_config.yaml` を参照）。
-4. **Skill B (`pyvisa-fleet-coder`)** に `instruments/bench.yaml` と測定要件を伝え、機器ごとのラッパークラス（`devices/<instrument_id>.py`）とエントリポイント／スクリプトを生成します（`src/<package>/` 構成では `src/<package>/` 配下、フラット構成ではルート配下に配置）。
+4. **Skill B (`pyvisa-coder`)** に `instruments/bench.yaml` と測定要件を伝え、機器ごとのラッパークラス（`device/<instrument_id>.py`）とエントリポイント／スクリプトを生成します（`src/<package>/` 構成では `src/<package>/main.py`、フラット構成ではルート直下に配置）。
    - 生成コードは最初に全機器へ `*IDN?` を送信し、全台の応答と機種一致を確認してから測定処理に進みます。
    - 正常終了・例外発生・`Ctrl+C` のいずれでも `shutdown_priority` 順に安全停止コマンドを実行してクローズします。
