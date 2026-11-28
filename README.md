@@ -4,6 +4,8 @@
 
 2つのワークスペーススキル（`/instrument-profile-builder` と `/pyvisa-coder`）を組み合わせることで、取扱説明書から抽出した機器仕様 YAML に基づく安全な測定コードを生成・実行できます。
 
+![PyVISA Agent Skills Overview](docs/images/overview.png)
+
 ## 環境・セットアップ
 
 - **Python**: 3.13 以上
