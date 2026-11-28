@@ -111,6 +111,34 @@ instruments:
     profile: "siglent_spd4323x.yaml"
 ```
 
+## 収録サンプルコードについて
+
+本リポジトリには、`/pyvisa-coder` で生成した **RIGOL MSO5074 オシロスコープ** 向けの動作サンプルコード一式が収録されています。
+
+### サンプルの動作内容（`src/pyvisa_instrument_control/main.py`）
+
+1. `instruments/bench.yaml` の論理名 `scope1` 経由で MSO5074 に接続し、`*IDN?` で機種一致を検証します。
+2. 各チャンネルを設定し、設定ごとに `verify` リードバック照合を行います:
+   - **CH1**: 表示 `ON`、垂直オフセット `-40 mV`（`-0.04 V`）
+   - **CH2**: 表示 `ON`、垂直オフセット `0 mV`（`0.0 V`）
+   - **CH3 / CH4**: 表示 `OFF`
+3. `:STOP` で波形取り込みを停止し、`:TRIG:STAT?` ポーリング（`wait_stopped`）で `STOP` 状態を確認します。
+4. `:DISP:DATA?`（VXI-11 EOI 終端向けの `expect_termination: false` 指定）で画面の BMP バイナリを取得し、Python 標準ライブラリ（`struct` + `zlib`）のみで PNG に変換して `output/scope1_ch1_ch2_stop.png`（`--output` で変更可）へ保存します。
+5. `:SYST:ERR?` で機器エラーキューを確認し、終了時（例外・`Ctrl+C` 時も含む）は `with` ブロックの `__exit__` により `:SYST:LOCK OFF` とクローズを自動実行します。
+
+### サンプルファイル一覧
+
+| ファイル | 役割 |
+|---|---|
+| `instruments/bench.yaml` | 論理名 `scope1` と VISA アドレス・プロファイル YAML の紐付け |
+| `instruments/rigol_mso5074.yaml` | RIGOL MSO5074 の SCPI・定格・`verify`・`safety`・`quirks` 定義 |
+| `instruments/siglent_spd4323x.yaml` | Siglent SPD4323X DC 電源のプロファイル定義（追加ベンチ構成例） |
+| `device/base.py` | 共通基底クラス `BaseInstrument` とベンチ管理クラス `InstrumentBench` |
+| `device/rigol_mso5074.py` | `BaseInstrument` 継承の MSO5074 ラッパー（`wait_stopped`・BMP→PNG 変換など `quirks` 対応済み） |
+| `src/pyvisa_instrument_control/main.py` | 上記シナリオを実行するエントリポイント（`uv run pyvisa-instrument-control`） |
+
+> 自分の環境でサンプルを実行する場合は、`instruments/bench.yaml` の `address` を実機の VISA アドレスに書き換えてから `uv run pyvisa-instrument-control`（出力先変更時は `--output output/capture.png`）を実行してください。
+
 ## 組み込まれている安全設計（必須アーキテクチャ規約）
 
 `/pyvisa-coder` が生成するコードは、以下の 7 つの規約を構造的に強制します。
