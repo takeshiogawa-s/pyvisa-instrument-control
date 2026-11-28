@@ -92,18 +92,27 @@ class RigolMso5074(BaseInstrument):
         # [quirks] 各チャンネルのプローブ倍率（初期想定 1X）を追跡して set_ch_scale 範囲チェックに使う
         self._probe_ratios: dict[int, float] = {ch: 1.0 for ch in range(1, 5)}
 
+    def set_ch_display(self, ch: int, state: str) -> None:
+        """チャンネル表示の ON/OFF を切り替える（自動計測ソースには表示 ON が必須）。"""
+        self.send_command("set_ch_display", ch=ch, state=state)
+
+    def set_ch_offset(self, ch: int, offset_v: float) -> None:
+        """チャンネルの垂直オフセット [V] を設定する。
+
+        [quirks] 数値パラメータに単位文字列を付与しない（デフォルト単位 V の数値のみ送信）。
+        [quirks] 設定可能範囲は垂直スケール依存（1X時: 1〜50mV/divで±1V、
+        51〜260mV/divで±30V、265mV/div〜1V/divで±100V）。
+        """
+        self.send_command("set_ch_offset", ch=ch, offset=offset_v)
+
     def set_ch_probe(self, ch: int, atten: int | float) -> None:
-        """チャンネルのプローブ減衰比を設定する（必ず垂直スケール設定より先に呼ぶこと）。
+        """チャンネルのプローブ減衰比を設定する（垂直スケール設定より先に呼ぶこと）。
 
         [quirks] プローブ倍率を変更すると :CHAN<n>:SCAL の設定可能範囲が変化するため、
         設定した倍率をインスタンス側で保持し set_ch_scale の範囲チェックに反映する。
         """
         self.send_command("set_ch_probe", ch=ch, atten=atten)
         self._probe_ratios[ch] = float(atten)
-
-    def set_ch_display(self, ch: int, state: str) -> None:
-        """チャンネル表示の ON/OFF を切り替える（自動計測ソースには表示 ON が必須）。"""
-        self.send_command("set_ch_display", ch=ch, state=state)
 
     def set_ch_coupling(self, ch: int, coupling: str) -> None:
         """チャンネル入力カップリング (DC / AC / GND) を設定する。"""
@@ -114,7 +123,7 @@ class RigolMso5074(BaseInstrument):
 
         [quirks] 数値パラメータに単位文字列を付与しない（デフォルト単位 V の数値のみ送信）。
         [quirks] デフォルト（VERNier OFF）では 1-2-5 ステップに丸められる。
-        [quirks] 1X 時 500 uV〜10 V/div、10X 時はプローブ倍率に応じて下限・上限が 10 倍になる。
+        [quirks] 1X 時 500 uV〜10 V/div、プローブ倍率に応じて下限・上限がスケーリングされる。
         """
         probe = self._probe_ratios.get(ch, 1.0)
         min_scale = self._BASE_MIN_SCALE_V * probe
@@ -138,6 +147,29 @@ class RigolMso5074(BaseInstrument):
         """波形取り込みを停止する (:STOP)。"""
         self.send_command("stop")
 
+    def query_acq_state(self) -> str:
+        """現在のトリガ／取り込み状態 (:TRIG:STAT?) を返す（TD, WAIT, RUN, AUTO, STOP）。"""
+        return str(self.query_command("query_acq_state")).strip().upper()
+
+    def wait_stopped(
+        self,
+        timeout_s: float = 5.0,
+        poll_interval_s: float = 0.05,
+    ) -> None:
+        """取り込み状態が STOP になるまで query_acq_state (:TRIG:STAT?) をポーリングする。
+
+        [quirks] MSO5000 は *OPC? が未完了時に 0 を返し *WAI もダミーで機能しないため、
+        :TRIG:STAT? をポーリングして 'STOP' への遷移を確認する。
+        """
+        deadline = time.monotonic() + timeout_s
+        while time.monotonic() < deadline:
+            if self.query_acq_state() == "STOP":
+                return
+            time.sleep(poll_interval_s)
+        raise InstrumentError(
+            f"[{self.logical_name}] 取り込み停止 (STOP) 待ちがタイムアウトしました ({timeout_s} s)。"
+        )
+
     def wait_single_complete(
         self,
         timeout_s: float = 10.0,
@@ -145,19 +177,10 @@ class RigolMso5074(BaseInstrument):
     ) -> None:
         """Single 取り込みを実行し、完了までポーリング待機する。
 
-        [quirks] :SING 後に *OPC? は未完了時に 0 を返し、*WAI も機能しないため、
-        query_acq_state (:TRIG:STAT?) をポーリングして 'STOP' になることを確認する。
+        [quirks] :SING 後に *OPC? / *WAI を使わず query_acq_state (:TRIG:STAT?) で 'STOP' を待つ。
         """
         self.send_command("single_acquire")
-        deadline = time.monotonic() + timeout_s
-        while time.monotonic() < deadline:
-            state = str(self.query_command("query_acq_state")).strip().upper()
-            if state == "STOP":
-                return
-            time.sleep(poll_interval_s)
-        raise InstrumentError(
-            f"[{self.logical_name}] Single 取り込み完了待ちがタイムアウトしました ({timeout_s} s)。"
-        )
+        self.wait_stopped(timeout_s=timeout_s, poll_interval_s=poll_interval_s)
 
     def measure_scalar(self, cmd_name: str, ch: int) -> float:
         """スカラー自動計測クエリを実行し、異常値（センチネル値）を検証して返す。
@@ -176,7 +199,8 @@ class RigolMso5074(BaseInstrument):
     def capture_screen_bmp(self) -> bytes:
         """画面スクリーンショットを :DISP:DATA? で取得し、BMP バイト列を返す。
 
-        [quirks] :DISP:DATA? は .bmp 形式の IEEE 488.2 バイナリブロックを返す（p.2-64）。
+        [quirks] :DISP:DATA? は .bmp 形式の IEEE 488.2 バイナリブロックを返し（p.2-64）、
+        VXI-11 (::INSTR) 接続では末尾 \\n なしの EOI 終端となるため expect_termination: false で取得する。
         """
         bmp_bytes = self.query_binary_command("query_display_data")
         if len(bmp_bytes) < 54 or bmp_bytes[:2] != b"BM":
@@ -185,6 +209,14 @@ class RigolMso5074(BaseInstrument):
             )
         return bmp_bytes
 
+    def save_screenshot_bmp(self, output_path: str | Path) -> Path:
+        """画面スクリーンショットを取得し、PC 上へ BMP ファイルとして保存する。"""
+        bmp_bytes = self.capture_screen_bmp()
+        dest = Path(output_path)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(bmp_bytes)
+        return dest
+
     def save_screenshot_png(self, output_path: str | Path) -> Path:
         """画面スクリーンショットを取得し、PC 上へ PNG ファイルとして保存する。
 
@@ -192,31 +224,7 @@ class RigolMso5074(BaseInstrument):
         """
         bmp_bytes = self.capture_screen_bmp()
         png_bytes = _bmp_to_png(bmp_bytes)
-
         dest = Path(output_path)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(png_bytes)
         return dest
-
-    def save_image_to_scope(
-        self,
-        path: str,
-        image_type: str = "PNG",
-        timeout_s: float = 15.0,
-        poll_interval_s: float = 0.1,
-    ) -> None:
-        """オシロ本体メモリ (C:\\...) または USB (D:\\...) へ画像を保存する。
-
-        [quirks] 保存完了確認は *OPC? ではなく query_save_status (:SAVE:STAT?) を
-        ポーリングして 1 を確認する。
-        """
-        self.send_command("set_save_image_type", image_type=image_type)
-        self.send_command("save_image", path=path)
-        deadline = time.monotonic() + timeout_s
-        while time.monotonic() < deadline:
-            if int(self.query_command("query_save_status")) == 1:
-                return
-            time.sleep(poll_interval_s)
-        raise InstrumentError(
-            f"[{self.logical_name}] 本体画像保存 (:SAVE:IMAG) がタイムアウトしました: {path}"
-        )
