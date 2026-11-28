@@ -1,0 +1,91 @@
+# ==============================================================================
+# Instrument Profile Template: Digital Multimeter (DMM)
+# ==============================================================================
+schema_version: "1.0"
+
+instrument:
+  id: ""                        # 例: keysight_34461a
+  manufacturer: ""              # 例: Keysight Technologies
+  model: ""                     # 例: 34461A
+  category: "dmm"
+  channels: 1
+  idn_expected_regex: ""        # 例: "^Keysight Technologies,34461A,"
+  comm_defaults:
+    read_termination: "\n"
+    write_termination: "\n"
+    timeout_ms: 10000           # DMMはNPLC設定により応答が伸びやすいためやや長め
+
+safety:
+  shutdown_priority: 80         # 電源・負荷の停止後に終了処理を実行
+  safe_state_commands: []       # 必要なら "ABOR" やローカル復帰コマンドを記載
+  error_query: "SYST:ERR?"
+
+commands:
+  configure_dcv:
+    scpi: ""                    # 例: "CONF:VOLT:DC {range}" (range="AUTO" や "10")
+    params:
+      range: { type: str, default: "AUTO" }
+
+  configure_dci:
+    scpi: ""                    # 例: "CONF:CURR:DC {range}"
+    params:
+      range: { type: str, default: "AUTO" }
+
+  configure_acv:
+    scpi: null                  # 例: "CONF:VOLT:AC {range}"
+    params:
+      range: { type: str, default: "AUTO" }
+
+  configure_aci:
+    scpi: null                  # 例: "CONF:CURR:AC {range}"
+    params:
+      range: { type: str, default: "AUTO" }
+
+  configure_res_2w:
+    scpi: null                  # 例: "CONF:RES {range}"
+    params:
+      range: { type: str, default: "AUTO" }
+
+  configure_res_4w:
+    scpi: null                  # 例: "CONF:FRES {range}"
+    params:
+      range: { type: str, default: "AUTO" }
+
+  set_nplc_dcv:
+    scpi: null                  # 例: "SENS:VOLT:DC:NPLC {nplc}"
+    params:
+      nplc: { type: float, min: 0.001, max: 100.0 }
+    verify:
+      scpi: null                # 例: "SENS:VOLT:DC:NPLC?"
+      param: "nplc"
+      rel_tol: 1.0e-3
+
+  set_nplc_dci:
+    scpi: null                  # 例: "SENS:CURR:DC:NPLC {nplc}"
+    params:
+      nplc: { type: float, min: 0.001, max: 100.0 }
+    verify:
+      scpi: null                # 例: "SENS:CURR:DC:NPLC?"
+      param: "nplc"
+      rel_tol: 1.0e-3
+
+  read_value:
+    scpi: "READ?"               # configure_* 後のトリガ付き読み取り
+    returns: { type: float }
+    timeout_override_ms: 20000
+
+  quick_meas_dcv:
+    scpi: ""                    # 例: "MEAS:VOLT:DC?" (毎回再設定される点に注意)
+    returns: { type: float, unit: "V" }
+    timeout_override_ms: 15000
+
+  quick_meas_dci:
+    scpi: ""                    # 例: "MEAS:CURR:DC?"
+    returns: { type: float, unit: "A" }
+    timeout_override_ms: 15000
+
+extra_commands: {}
+
+quirks:
+  - "MEAS:*? は設定をデフォルトへリセットするため、NPLCや固定レンジを維持したい場合は CONF:* + READ? を使う"
+  - "TODO: 高NPLC設定時やオートゼロON時の所要時間とタイムアウト目安を記載"

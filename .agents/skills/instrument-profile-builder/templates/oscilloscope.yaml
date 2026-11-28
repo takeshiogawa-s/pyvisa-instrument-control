@@ -1,0 +1,144 @@
+# ==============================================================================
+# Instrument Profile Template: Oscilloscope (Scalar Measurements Only)
+# Note: Binary waveform transfer commands are intentionally excluded.
+# ==============================================================================
+schema_version: "1.0"
+
+instrument:
+  id: ""                        # 例: tektronix_mso24
+  manufacturer: ""              # 例: TEKTRONIX
+  model: ""                     # 例: MSO24
+  category: "oscilloscope"
+  channels: 4
+  idn_expected_regex: ""        # 例: "^TEKTRONIX,MSO24,"
+  comm_defaults:
+    read_termination: "\n"
+    write_termination: "\n"
+    timeout_ms: 10000
+
+safety:
+  shutdown_priority: 90
+  safe_state_commands: []       # 必要に応じて停止やローカル復帰コマンドを記載
+  error_query: "SYST:ERR?"      # Tektronix系は "ALLEV?" や "*ESR?" の場合あり
+
+commands:
+  set_timebase:
+    scpi: ""                    # 例: "HOR:SCA {sec_per_div:.6e}" / ":TIM:SCAL {sec_per_div:.6e}"
+    params:
+      sec_per_div: { type: float, unit: "s", min: 0.0, max: null }
+    verify:
+      scpi: ""                  # 例: ":TIM:MAIN:SCAL?"
+      param: "sec_per_div"
+      rel_tol: 1.0e-3
+
+  set_ch_scale:
+    scpi: ""                    # 例: "CH{ch}:SCA {volts_per_div:.6g}" / ":CHAN{ch}:SCAL {volts_per_div:.6g}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      volts_per_div: { type: float, unit: "V", min: 0.0, max: null }
+    verify:
+      scpi: ""                  # 例: ":CHAN{ch}:SCAL?"
+      param: "volts_per_div"
+      rel_tol: 1.0e-3
+
+  set_ch_offset:
+    scpi: null                  # 例: "CH{ch}:OFFS {offset:.6g}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      offset: { type: float, unit: "V" }
+    verify:
+      scpi: null                # 例: ":CHAN{ch}:OFFS?"
+      param: "offset"
+      rel_tol: 1.0e-2
+      abs_tol: 1.0e-4
+
+  set_ch_coupling:
+    scpi: ""                    # 例: "CH{ch}:COUP {coupling}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      coupling: { type: enum, values: ["DC", "AC", "GND"] }
+    verify:
+      scpi: ""                  # 例: ":CHAN{ch}:COUP?"
+      param: "coupling"
+
+  set_ch_display:
+    scpi: ""                    # 例: "SEL:CH{ch} {state}" / ":CHAN{ch}:DISP {state}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ""                  # 例: ":CHAN{ch}:DISP?"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  set_trigger_edge:
+    scpi: ""                    # 複数コマンドが必要な場合は extra_commands に分割して quirks に手順を書く
+    params:
+      source: { type: str }
+      level: { type: float, unit: "V" }
+      slope: { type: enum, values: ["RISE", "FALL"] }
+
+  run:
+    scpi: ""                    # 例: "ACQ:STATE RUN" / ":RUN"
+
+  stop:
+    scpi: ""                    # 例: "ACQ:STATE STOP" / ":STOP"
+
+  single_acquire:
+    scpi: ""                    # 例: "ACQ:STOPA SEQ;ACQ:STATE RUN" / ":SING"
+    needs_opc: true
+    timeout_override_ms: 20000
+
+  query_acq_state:
+    scpi: null                  # *OPC? で取り込み完了を待てない機種用のポーリングコマンド (例: "ACQ:STATE?")
+    returns: { type: str }
+
+  # --- スカラー自動計測（波形バイナリ転送なしの主役） ---
+  measure_vpp:
+    scpi: ""                    # 例: ":MEAS:VPP? CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_vrms:
+    scpi: ""                    # 例: ":MEAS:VRMS? CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_vmean:
+    scpi: ""                    # 例: ":MEAS:VAV? CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_vmax:
+    scpi: ""
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_vmin:
+    scpi: ""
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_freq:
+    scpi: ""
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "Hz" }
+
+  measure_rise_time:
+    scpi: null
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "s" }
+
+extra_commands: {}
+  # 例: 計測スロットの事前割り当てが必要な機種（Tektronix MEASU:MEAS1 等）はここに定義
+
+quirks:
+  - "TODO: Single取り込み完了の判定方法（*OPC? で待てるか、query_acq_state のポーリングが必要か）を記載"
+  - "TODO: 計測不可時（波形クリップやトリガ未成立時）に返る異常値（例: 9.9E37）を記載"

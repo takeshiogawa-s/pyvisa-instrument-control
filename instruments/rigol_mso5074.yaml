@@ -1,0 +1,407 @@
+# ==============================================================================
+# Instrument Profile: RIGOL MSO5074 (70 MHz, 4ch Digital Oscilloscope)
+# Source: MSO5000 Series Programming Guide (PGA25102-1110, SW 00.01.01.SP3)
+# Note: Scalar measurements only; binary waveform transfer commands are excluded.
+# ==============================================================================
+schema_version: "1.0"
+
+instrument:
+  id: "rigol_mso5074"
+  manufacturer: "RIGOL TECHNOLOGIES"
+  model: "MSO5074"
+  category: "oscilloscope"
+  channels: 4
+  idn_expected_regex: "^RIGOL TECHNOLOGIES,MSO5074,"
+  comm_defaults:
+    read_termination: "\n"
+    write_termination: "\n"
+    timeout_ms: 10000
+
+safety:
+  shutdown_priority: 90
+  safe_state_commands:
+    - ":SYST:LOCK OFF"          # 前面パネルロック解除（ローカル復帰コマンドは取説未記載。必要に応じ :STOP や AWG オプション搭載時は :SOUR1:OUTP1 OFF 等を追加）
+  error_query: ":SYST:ERR?"     # :SYSTem:ERRor[:NEXT]?
+
+commands:
+  set_timebase:
+    scpi: ":TIM:MAIN:SCAL {sec_per_div:.6e}"
+    params:
+      # MSO5074 YTモード仕様: 5 ns/div ～ 1,000 s/div（Rollモード時は 200 ms/div ～ 1,000 s/div）
+      sec_per_div: { type: float, unit: "s", min: 5.0e-9, max: 1000.0 }
+    verify:
+      scpi: ":TIM:MAIN:SCAL?"
+      param: "sec_per_div"
+      rel_tol: 1.0e-3
+
+  set_ch_scale:
+    scpi: ":CHAN{ch}:SCAL {volts_per_div:.6g}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      # プローブ比 1X（デフォルト）時の仕様範囲: 500 uV/div ～ 10 V/div（10X 等を使う場合はプローブ倍率に応じて設定可能範囲が変化）
+      volts_per_div: { type: float, unit: "V", min: 5.0e-4, max: 10.0 }
+    verify:
+      scpi: ":CHAN{ch}:SCAL?"
+      param: "volts_per_div"
+      rel_tol: 1.0e-3
+
+  set_ch_offset:
+    scpi: ":CHAN{ch}:OFFS {offset:.6g}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      # 垂直スケール依存（1X時: 1〜50mV/divで±1V, 51〜260mV/divで±30V, 265mV/div〜1V/divで±100V。1V/div超・他プローブ比の範囲は取説未記載のため上下限は未固定）
+      offset: { type: float, unit: "V" }
+    verify:
+      scpi: ":CHAN{ch}:OFFS?"
+      param: "offset"
+      rel_tol: 1.0e-2
+      abs_tol: 1.0e-4
+
+  set_ch_coupling:
+    scpi: ":CHAN{ch}:COUP {coupling}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      coupling: { type: enum, values: ["DC", "AC", "GND"] }
+    verify:
+      scpi: ":CHAN{ch}:COUP?"
+      param: "coupling"
+
+  set_ch_display:
+    scpi: ":CHAN{ch}:DISP {state}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ":CHAN{ch}:DISP?"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  set_trigger_edge:
+    scpi: null                  # 複数コマンド分割が必要（セミコロン連結は取説未記載）。extra_commands の set_trigger_mode / set_trigger_edge_source / set_trigger_edge_slope / set_trigger_edge_level を使用（スロープは POS/NEG/RFAL）
+    params:
+      source: { type: str }
+      level: { type: float, unit: "V" }
+      slope: { type: enum, values: ["POS", "NEG", "RFAL"] }
+
+  run:
+    scpi: ":RUN"
+
+  stop:
+    scpi: ":STOP"
+
+  single_acquire:
+    scpi: ":SING"
+    needs_opc: false            # *OPC? は未完了時に 0 を返す仕様のため、query_acq_state (:TRIG:STAT?) で "STOP" をポーリングすること
+    timeout_override_ms: 20000
+
+  query_acq_state:
+    scpi: ":TRIG:STAT?"         # 戻り値: TD, WAIT, RUN, AUTO, STOP
+    returns: { type: str }
+
+  # --- スカラー自動計測（波形バイナリ転送なしの主役） ---
+  measure_vpp:
+    scpi: ":MEAS:ITEM? VPP,CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_vrms:
+    scpi: ":MEAS:ITEM? VRMS,CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_vmean:
+    scpi: ":MEAS:ITEM? VAVG,CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_vmax:
+    scpi: ":MEAS:ITEM? VMAX,CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_vmin:
+    scpi: ":MEAS:ITEM? VMIN,CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_freq:
+    scpi: ":MEAS:ITEM? FREQ,CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "Hz" }
+
+  measure_rise_time:
+    scpi: ":MEAS:ITEM? RTIM,CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "s" }
+
+extra_commands:
+  # --- トリガ設定（エッジトリガ分割コマンド群） ---
+  set_trigger_mode:
+    scpi: ":TRIG:MODE {mode}"
+    params:
+      # 標準トリガモード（RS232/IIC/SPI/CAN/FLEX/LIN/IIS/M1553 はオプション）
+      mode: { type: enum, values: ["EDGE", "PULS", "SLOP", "VID", "PATT", "DUR", "TIM", "RUNT", "WIND", "DEL", "SET", "NEDG"] }
+    verify:
+      scpi: ":TRIG:MODE?"
+      param: "mode"
+
+  set_trigger_sweep:
+    scpi: ":TRIG:SWE {sweep}"
+    params:
+      sweep: { type: enum, values: ["AUTO", "NORM", "SING"] }
+    verify:
+      scpi: ":TRIG:SWE?"
+      param: "sweep"
+
+  set_trigger_edge_source:
+    scpi: ":TRIG:EDGE:SOUR {source}"
+    params:
+      source: { type: enum, values: ["CHAN1", "CHAN2", "CHAN3", "CHAN4", "ACL", "D0", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10", "D11", "D12", "D13", "D14", "D15"] }
+    verify:
+      scpi: ":TRIG:EDGE:SOUR?"
+      param: "source"
+
+  set_trigger_edge_slope:
+    scpi: ":TRIG:EDGE:SLOP {slope}"
+    params:
+      slope: { type: enum, values: ["POS", "NEG", "RFAL"] }
+    verify:
+      scpi: ":TRIG:EDGE:SLOP?"
+      param: "slope"
+
+  set_trigger_edge_level:
+    scpi: ":TRIG:EDGE:LEV {level:.6g}"
+    params:
+      # 範囲: (-5 * VerticalScale - OFFSet) ～ (5 * VerticalScale - OFFSet)
+      level: { type: float, unit: "V" }
+    verify:
+      scpi: ":TRIG:EDGE:LEV?"
+      param: "level"
+      rel_tol: 1.0e-2
+      abs_tol: 1.0e-3
+
+  set_trigger_coupling:
+    scpi: ":TRIG:COUP {coupling}"
+    params:
+      # エッジトリガかつアナログchソース時のみ有効
+      coupling: { type: enum, values: ["DC", "AC", "LFR", "HFR"] }
+    verify:
+      scpi: ":TRIG:COUP?"
+      param: "coupling"
+
+  force_trigger:
+    scpi: ":TFOR"               # Normal / Single トリガモード時のみ有効
+
+  # --- チャンネル・時間軸・アクイジション設定 ---
+  set_ch_probe:
+    scpi: ":CHAN{ch}:PROB {atten}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      atten: { type: enum, values: [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000] }
+    verify:
+      scpi: ":CHAN{ch}:PROB?"
+      param: "atten"
+      type: float
+      rel_tol: 1.0e-3
+
+  set_ch_bwlimit:
+    scpi: ":CHAN{ch}:BWL {bwlimit}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      # MSO5074 は {20M|OFF} のみ対応（100M/200M は上位機種専用）
+      bwlimit: { type: enum, values: ["20M", "OFF"] }
+    verify:
+      scpi: ":CHAN{ch}:BWL?"
+      param: "bwlimit"
+
+  set_timebase_offset:
+    scpi: ":TIM:MAIN:OFFS {offset:.6e}"
+    params:
+      offset: { type: float, unit: "s" }
+    verify:
+      scpi: ":TIM:MAIN:OFFS?"
+      param: "offset"
+      rel_tol: 1.0e-2
+      abs_tol: 1.0e-9
+
+  set_timebase_mode:
+    scpi: ":TIM:MODE {mode}"
+    params:
+      mode: { type: enum, values: ["MAIN", "XY", "ROLL"] }
+    verify:
+      scpi: ":TIM:MODE?"
+      param: "mode"
+
+  set_acquire_type:
+    scpi: ":ACQ:TYPE {acq_type}"
+    params:
+      acq_type: { type: enum, values: ["NORM", "AVER", "PEAK", "HRES"] }
+    verify:
+      scpi: ":ACQ:TYPE?"
+      param: "acq_type"
+
+  set_acquire_averages:
+    scpi: ":ACQ:AVER {count}"
+    params:
+      # 2^n (n = 1..16)
+      count: { type: enum, values: [2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536] }
+    verify:
+      scpi: ":ACQ:AVER?"
+      param: "count"
+      type: int
+
+  set_acquire_mdepth:
+    scpi: ":ACQ:MDEP {mdep}"
+    params:
+      # 最大メモリ長は使用ch数依存（1ch: 200M, ハーフch: 100M, 全ch: 50M。オプション構成に注意）
+      mdep: { type: enum, values: ["AUTO", "1k", "10k", "100k", "1M", "10M", "25M", "50M", "100M", "200M"] }
+    verify:
+      scpi: ":ACQ:MDEP?"
+      param: "mdep"
+
+  query_sample_rate:
+    scpi: ":ACQ:SRAT?"
+    returns: { type: float, unit: "Sa/s" }
+
+  # --- 追加スカラー計測・統計 ---
+  measure_fall_time:
+    scpi: ":MEAS:ITEM? FTIM,CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "s" }
+
+  measure_period:
+    scpi: ":MEAS:ITEM? PER,CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "s" }
+
+  measure_duty_pos:
+    scpi: ":MEAS:ITEM? PDUT,CHAN{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float }
+
+  measure_item:
+    scpi: ":MEAS:ITEM? {item},CHAN{ch}"
+    params:
+      # TVMax / TVMin は短縮形が TVM で衝突するためフル表記を推奨
+      item:
+        type: enum
+        values:
+          - "VMAX"
+          - "VMIN"
+          - "VPP"
+          - "VTOP"
+          - "VBASe"
+          - "VAMP"
+          - "VAVG"
+          - "VRMS"
+          - "OVERshoot"
+          - "PREShoot"
+          - "MARea"
+          - "MPARea"
+          - "PERiod"
+          - "FREQuency"
+          - "RTIMe"
+          - "FTIMe"
+          - "PWIDth"
+          - "NWIDth"
+          - "PDUTy"
+          - "NDUTy"
+          - "TVMax"
+          - "TVMin"
+          - "PSLewrate"
+          - "NSLewrate"
+          - "VUPPer"
+          - "VMID"
+          - "VLOWer"
+          - "VARiance"
+          - "PVRMs"
+          - "PPULses"
+          - "NPULses"
+          - "PEDGes"
+          - "NEDGes"
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float }
+
+  measure_dual_item:
+    scpi: ":MEAS:ITEM? {item},CHAN{ch_a},CHAN{ch_b}"
+    params:
+      item:
+        type: enum
+        values:
+          - "RRDelay"
+          - "RFDelay"
+          - "FRDelay"
+          - "FFDelay"
+          - "RRPHase"
+          - "RFPHase"
+          - "FRPHase"
+          - "FFPHase"
+      ch_a: { type: int, min: 1, max: 4 }
+      ch_b: { type: int, min: 1, max: 4 }
+    returns: { type: float }
+
+  set_measure_mode:
+    scpi: ":MEAS:MODE {mode}"
+    params:
+      # NORM: 最大 1 Mpts / PREC: 最大 200 Mpts（リフレッシュレート低下あり）
+      mode: { type: enum, values: ["NORM", "PREC"] }
+    verify:
+      scpi: ":MEAS:MODE?"
+      param: "mode"
+
+  clear_measurements:
+    scpi: ":MEAS:CLE {item}"
+    params:
+      item: { type: enum, values: ["ITEM1", "ITEM2", "ITEM3", "ITEM4", "ITEM5", "ITEM6", "ITEM7", "ITEM8", "ITEM9", "ITEM10", "ALL"], default: "ALL" }
+
+  set_measure_stat_display:
+    scpi: ":MEAS:STAT:DISP {state}"
+    params:
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ":MEAS:STAT:DISP?"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  reset_measure_stat:
+    scpi: ":MEAS:STAT:RES"
+
+  query_measure_stat:
+    scpi: ":MEAS:STAT:ITEM? {stat_type},{item},CHAN{ch}"
+    params:
+      stat_type: { type: enum, values: ["MAX", "MIN", "CURR", "AVER", "DEV"] }
+      item: { type: str }
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float }
+
+  set_system_lock:
+    scpi: ":SYST:LOCK {state}"
+    params:
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ":SYST:LOCK?"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+quirks:
+  - "Single取り込み完了判定: :SING 後に *OPC? は未完了だと 0 を返す仕様（p.2-73）かつ *WAI は互換性用のダミーで機能しない（p.2-74）。そのため single_acquire の完了待ちには query_acq_state (:TRIG:STAT?) をポーリングし、応答が 'STOP' になるのを確認すること（応答値: TD, WAIT, RUN, AUTO, STOP）。"
+  - "エッジトリガ設定手順: set_trigger_edge は複数コマンドが必要なため scpi: null としている。set_trigger_mode(mode='EDGE') → set_trigger_edge_source → set_trigger_edge_slope (POS/NEG/RFAL) → set_trigger_edge_level の順に送信すること。"
+  - "数値パラメータの単位禁止: 時間・電圧・周波数などの設定コマンドに単位文字列を付けると認識されない（p.2-2）。必ずデフォルト単位（s, V, Hz）の数値のみ送信すること。"
+  - "計測不可時の異常値（センチネル値）: 波形クリップ・画面外・トリガ未成立時等に :MEAS:ITEM? が返す異常値（例: 9.9E37 等）は本プログラミングガイドに明記されていない。実機で確認の上、制御コード側で abs(val) > 1e30 等の妥当性チェックを行うこと。"
+  - "プローブ比と垂直レンジの連動: set_ch_scale の min/max (500uV〜10V/div) はプローブ比 1X（デフォルト）時の仕様。10X 等のプローブを :CHAN<n>:PROB で設定すると設定可能範囲が変化するため、必要に応じてプロファイルの min/max を見直すこと。デフォルト（VERNier OFF）では 1-2-5 ステップに丸められる。"
+  - "垂直オフセット・トリガレベルの範囲制約: :CHAN<n>:OFFS は垂直スケール依存（1X時: 1〜50mV/div で ±1V、51〜260mV/div で ±30V、265mV/div〜1V/div で ±100V）。:TRIG:EDGE:LEV は (-5 * VerticalScale - OFFSet) ～ (5 * VerticalScale - OFFSet)。"
+  - "MSO5074 固有制約: アナログ帯域 70 MHz・4ch。帯域制限 (:CHAN<n>:BWL) は 20M / OFF のみ。時間軸 (:TIM:MAIN:SCAL) は YT モード 5ns〜1000s/div、Roll モード 200ms〜1000s/div（水平グリッド数は固定 10 div）。"
+  - "メモリ長の上限: :ACQ:MDEP の最大値は有効ch数依存（1ch: 200M, ハーフch: 100M, 全ch: 50M）。なお 200Mpts はメモリ長拡張オプション（RL2）に依存する場合があるため実機オプション構成を確認すること。"
+  - "計測・録画の前提条件: 自動計測ソースには表示ON (:CHAN<n>:DISP ON) のチャンネルのみ有効。:MEAS:MODE PREC は最大 200 Mpts 計測だが波形リフレッシュレートが低下する。波形録画機能 (:RECord) が有効または再生中は :SING や前面 RUN/STOP が無効。"
+  - "ローカル復帰: :SYST:LOC 相当のコマンドは取説に未記載。前面パネルロック解除には :SYST:LOCK OFF を使用する。"
+  - "バイナリ波形転送の除外: 本プロファイルはスカラー計測専用のため :WAVeform:* および :DISPlay:DATA? 等のバイナリデータ取得コマンドは収録していない。"

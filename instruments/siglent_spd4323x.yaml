@@ -1,0 +1,319 @@
+# ==============================================================================
+# Instrument Profile: Siglent SPD4323X (240 W, 4ch Programmable Linear DC Power Supply)
+# Source: SPD4000X Series User Manual (EN01C)
+# Model ratings: CH1/CH4 6V/3.2A, CH2/CH3 32V/3.2A (Series 60V/3.2A, Parallel 32V/6.4A)
+# ==============================================================================
+schema_version: "1.0"
+
+instrument:
+  id: "siglent_spd4323x"
+  manufacturer: "Siglent Technologies"
+  model: "SPD4323X"
+  category: "dc_power_supply"
+  channels: 4
+  idn_expected_regex: "^Siglent Technologies,SPD4323X,"
+  comm_defaults:
+    read_termination: "\n"
+    write_termination: "\n"
+    timeout_ms: 5000
+
+safety:
+  shutdown_priority: 20
+  safe_state_commands:
+    - ":SOUR:LIST:RUN:ALL OFF"    # 全チャンネルのList実行を停止
+    - ":SOUR:OUTP:ALL OFF"        # 全4チャンネルの出力をOFF
+    - ":SOUR:LOCK OFF"            # リモート制御時に自動ロックされた前面パネルを解除
+  error_query: null               # TODO: 取説で未確認（Section 10.4 に SYST:ERR? 相当の記載なし）
+
+commands:
+  select_channel:
+    scpi: null                    # TODO: 取説で未確認（SPD4000X は各コマンド引数で CH1〜CH4 を直接指定する方式であり、チャンネル選択専用コマンドは取説未記載）
+    params:
+      ch: { type: int, min: 1, max: 4 }
+
+  set_voltage:
+    scpi: ":SOUR:VOLT:SET CH{ch},{value:.3f}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      # 独立モード上限: CH1/CH4=6.0V, CH2/CH3=32.0V / CH2-3直列モード(CH2制御): 60.0V
+      value: { type: float, unit: "V", min: 0.0, max: 60.0 }
+    needs_opc: false
+    verify:
+      scpi: ":SOUR:VOLT:SET? CH{ch}"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  set_current_limit:
+    scpi: ":SOUR:CURR:SET CH{ch},{value:.3f}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      # 独立/直列モード上限: 全ch=3.2A / CH2-3並列モード(CH2制御): 6.4A
+      value: { type: float, unit: "A", min: 0.0, max: 6.4 }
+    needs_opc: false
+    verify:
+      scpi: ":SOUR:CURR:SET? CH{ch}"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  set_ovp:
+    scpi: ":SOUR:OVP CH{ch},{value:.3f}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      # 定格の 0.1〜1.1倍: CH1/CH4=0.6〜6.6V, CH2/CH3独立=3.2〜35.2V, CH2-3直列=6.0〜66.0V
+      value: { type: float, unit: "V", min: 0.6, max: 66.0 }
+    verify:
+      scpi: ":SOUR:OVP? CH{ch}"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  set_ocp:
+    scpi: ":SOUR:OCP CH{ch},{value:.3f}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      # 定格の 0.1〜1.1倍: 独立/直列=0.32〜3.52A, 並列=0.64〜7.04A。動作には extra_commands.set_ocp_state で ON が必要
+      value: { type: float, unit: "A", min: 0.32, max: 7.04 }
+    verify:
+      scpi: ":SOUR:OCP? CH{ch}"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  clear_protection:
+    scpi: ":SOUR:RESET:PROT CH{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+
+  set_output:
+    scpi: ":SOUR:OUTP CH{ch},{state}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      state: { type: enum, values: ["ON", "OFF"] }
+    needs_opc: false
+    verify:
+      scpi: ":SOUR:OUTP? CH{ch}"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  measure_voltage:
+    scpi: "MEAS:VOLT? CH{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "V" }
+
+  measure_current:
+    scpi: "MEAS:CURR? CH{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "A" }
+
+extra_commands:
+  set_output_all:
+    scpi: ":SOUR:OUTP:ALL {state}"
+    params:
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ":SOUR:OUTP:ALL?"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  set_ocp_state:
+    scpi: ":SOUR:OCP:STAT CH{ch},{state}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ":SOUR:OCP:STAT? CH{ch}"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  set_ocp_delay:
+    scpi: ":SOUR:OCP:DEL CH{ch},{delay_s:.2f}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      delay_s: { type: float, unit: "s", min: 0.0, max: 3600.0 }
+    verify:
+      scpi: ":SOUR:OCP:DEL? CH{ch}"
+      param: "delay_s"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-2
+
+  query_ovp_tripped:
+    scpi: ":SOUR:OVP:PROT:STAT? CH{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: int }
+
+  query_ocp_tripped:
+    scpi: ":SOUR:OCP:PROT:STAT? CH{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: int }
+
+  measure_power:
+    scpi: "MEAS:POWER? CH{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: float, unit: "W" }
+
+  query_operating_mode:
+    scpi: "MEAS:RUN:MODE? CH{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: str }
+
+  set_output_on_delay:
+    scpi: ":SOUR:OUTP:ON:DEL CH{ch},{delay_s:.2f}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      delay_s: { type: float, unit: "s", min: 0.0, max: 3600.0 }
+    verify:
+      scpi: ":SOUR:OUTP:ON:DEL? CH{ch}"
+      param: "delay_s"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-2
+
+  set_output_off_delay:
+    scpi: ":SOUR:OUTP:OFF:DEL CH{ch},{delay_s:.2f}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      delay_s: { type: float, unit: "s", min: 0.0, max: 3600.0 }
+    verify:
+      scpi: ":SOUR:OUTP:OFF:DEL? CH{ch}"
+      param: "delay_s"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-2
+
+  set_track_mode:
+    scpi: ":SOUR:OUTP:TRACK {mode}"
+    params:
+      mode: { type: enum, values: ["INDEPENDENT", "SERIES", "PARALLEL"] }
+    verify:
+      scpi: ":SOUR:OUTP:TRACK?"
+      param: "mode"
+      map:
+        INDEPENDENT: ["0", "INDEPENDENT"]
+        SERIES: ["1", "SERIES"]
+        PARALLEL: ["2", "PARALLEL"]
+
+  set_sense_mode:
+    scpi: ":SOUR:MODE CH{ch},{mode}"
+    params:
+      ch: { type: int, min: 2, max: 3 }
+      mode: { type: enum, values: ["2W", "4W"] }
+    verify:
+      scpi: ":SOUR:MODE? CH{ch}"
+      param: "mode"
+      map:
+        2W: ["0", "2W"]
+        4W: ["1", "4W"]
+
+  set_list_voltages:
+    scpi: ":SOUR:LIST:VOLT CH{ch},{values}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      values: { type: str }
+    verify:
+      scpi: null                  # TODO: 取説で未確認（LIST:VOLT? は "LIST:VOLT ..." 形式の文字列を返すため自動数値照合非対応）
+
+  set_list_currents:
+    scpi: ":SOUR:LIST:CURR CH{ch},{values}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      values: { type: str }
+    verify:
+      scpi: null                  # TODO: 取説で未確認（LIST:CURR? は "LIST:CURR ..." 形式の文字列を返すため自動数値照合非対応）
+
+  set_list_times:
+    scpi: ":SOUR:LIST:TIME CH{ch},{values}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      values: { type: str }
+    verify:
+      scpi: null                  # TODO: 取説で未確認（LIST:TIME? は "LIST:TIME ..." 形式の文字列を返すため自動数値照合非対応）
+
+  clear_list:
+    scpi: ":SOUR:LIST:CLE CH{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+
+  set_list_cycles:
+    scpi: ":SOUR:LIST:CYCL CH{ch},{cycles}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      cycles: { type: int, min: 1, max: 9999 }
+    verify:
+      scpi: ":SOUR:LIST:CYCL? CH{ch}"
+      param: "cycles"
+      type: int
+
+  set_list_continuous:
+    scpi: ":SOUR:LIST:CONT CH{ch},{state}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ":SOUR:LIST:CONT? CH{ch}"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  set_list_run:
+    scpi: ":SOUR:LIST:RUN CH{ch},{state}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ":SOUR:LIST:RUN? CH{ch}"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  set_list_run_all:
+    scpi: ":SOUR:LIST:RUN:ALL {state}"
+    params:
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: null                  # TODO: 取説で未確認（LIST:RUN:ALL? クエリは取説未記載）
+
+  set_list_coupling:
+    scpi: ":SOUR:LIST:COUP CH{ch},{state}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ":SOUR:LIST:COUP? CH{ch}"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  query_list_info:
+    scpi: ":SOUR:LIST:INFO? CH{ch}"
+    params:
+      ch: { type: int, min: 1, max: 4 }
+    returns: { type: str }
+
+  set_panel_lock:
+    scpi: ":SOUR:LOCK {state}"
+    params:
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ":SOUR:LOCK?"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  restore_default:
+    scpi: "DEFA:RESET"
+
+quirks:
+  - "SPD4323X の定格（総出力 240 W）: 独立モードは CH1/CH4=6V/3.2A、CH2/CH3=32V/3.2A。CH2-3直列モード（CH2制御）は 60V/3.2A（64Vではない）、CH2-3並列モード（CH2制御）は 32V/6.4A。YAMLの min/max は全モードを包含するため、ラッパーコード側でチャンネル・動作モードごとの上限チェックを行うこと。"
+  - "チャンネル選択コマンドなし（select_channel: null）: 本機は :INST:NSEL のような事前選択コマンドではなく、全設定・計測コマンドの引数で CH1〜CH4 を直接指定する。"
+  - "OCP の有効化に注意: 初期状態では OCP State が OFF である。set_ocp で電流値を設定しただけでは過電流保護が動作しないため、必要に応じて extra_commands の set_ocp_state(ch=..., state='ON') を実行すること。なお OVP/OCP の設定可能範囲は各定格の 0.1〜1.1 倍。"
+  - "出力ON後の安定待ち時間: 出力応答時間は < 50 us（p. 18）と記載されているが、出力ON後の具体的な安定待ち時間は取説に明記されていない。負荷容量に応じて 50〜100 ms 程度待機してから計測値を読み取ることを推奨する。"
+  - "CH2/CH3 直列・並列モード: 直列（SERIES）および並列（PARALLEL）時は CH2/CH3 が内部接続されて CH2 側で電圧・電流の設定と読み出しを行う。負荷は並列時 CH2+/CH2-、直列時 CH2+/CH3- に接続すること。"
+  - "4W リモートセンス制約: 4W センスは CH2/CH3 かつ独立モード（INDEPENDENT）時のみ有効化可能（直列・並列モード時は必ず OFF にすること）。最大補償電圧は 0.6 V。4W モード時に出力配線が断線すると内部短絡電流制限保護に入り、センス線が断線すると出力電圧が設定値より上昇するため配線確認を徹底すること。"
+  - "前面パネル自動ロックとローカル復帰: リモート制御開始時に前面パネルは自動ロックされる。取説に SYST:LOC 相当のコマンドは記載されていないため、安全停止・終了時の解除には :SOUR:LOCK OFF（safe_state_commands に収録済み）または前面 Lock/Unlock キー長押しを使用すること。"
+  - "エラーキュー照会コマンドなし（error_query: null）: 取説の SCPI 節に SYST:ERR? 相当のコマンドが記載されていないため check_errors() はスキップされる。ステータスレジスタ確認が必要な場合は *ESR? の利用を検討すること。"
+  - "外部印加電圧・対地耐圧の制限: 出力端子へ定格電圧の +10% を超える電圧を外部から印加しないこと（内部部品破損の恐れ）。出力端子の対地耐圧は ±240 VDC max。"
+  - "電源スイッチの操作間隔: 主電源スイッチの完全な起動・停止には約 8 秒かかるため、短時間での連続 ON/OFF を避けること。"
+  - "ソケット通信ポート: USB および LAN に対応し、生 TCP ソケット通信のポート番号は 5025。"
+  - "取説記載上の注意: [:SYStem] 系コマンドは構文表で SYS のみ大文字表記となっているため、取説用例どおりプレフィックスを省略して DEFA:RESET 等を使用すること。また :SOUR:OUTP:TRACK? の数値応答（0=INDEPENDENT, 1=SERIES, 2=PARALLEL）は実機で事前確認すること。"

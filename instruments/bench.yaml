@@ -1,0 +1,14 @@
+# ==============================================================================
+# Bench Configuration (Logical Name <-> VISA Address <-> Profile YAML)
+# ==============================================================================
+# この環境では pyvisa-py が導入されているため "@py" を指定（NI-VISA を使う場合は ""）
+visa_backend: "@py"
+
+instruments:
+  scope1:
+    address: "TCPIP0::192.168.0.13::INSTR"
+    profile: "rigol_mso5074.yaml"
+
+  power_supply1:
+    address: "TCPIP0::192.168.0.14::INSTR"
+    profile: "siglent_spd4323x.yaml"

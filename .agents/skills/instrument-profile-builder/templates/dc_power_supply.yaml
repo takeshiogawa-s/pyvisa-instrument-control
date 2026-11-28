@@ -1,0 +1,102 @@
+# ==============================================================================
+# Instrument Profile Template: DC Power Supply
+# ==============================================================================
+schema_version: "1.0"
+
+instrument:
+  id: ""                        # 例: kikusui_pmx18_5a
+  manufacturer: ""              # 例: KIKUSUI
+  model: ""                     # 例: PMX18-5A
+  category: "dc_power_supply"
+  channels: 1                   # 多チャンネル電源の場合は 2, 3, 4 等
+  idn_expected_regex: ""        # 例: "^KIKUSUI,PMX18-5A,"
+  comm_defaults:
+    read_termination: "\n"
+    write_termination: "\n"
+    timeout_ms: 5000
+
+safety:
+  shutdown_priority: 20         # 電子負荷(10)より後に出力OFFする想定
+  safe_state_commands:
+    - "OUTP OFF"                # 多chの場合は全ch OFFになるコマンドを記載
+  error_query: "SYST:ERR?"      # 非対応の場合は null
+
+commands:
+  select_channel:
+    scpi: null                  # 単chなら null。多ch例: "INST:NSEL {ch}"
+    params:
+      ch: { type: int, min: 1, max: 1 }
+
+  set_voltage:
+    scpi: ""                    # 例: "VOLT {value:.4f}"
+    params:
+      value: { type: float, unit: "V", min: 0.0, max: null }
+    needs_opc: false
+    verify:
+      scpi: ""                  # 例: "VOLT?"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  set_current_limit:
+    scpi: ""                    # 例: "CURR {value:.4f}"
+    params:
+      value: { type: float, unit: "A", min: 0.0, max: null }
+    needs_opc: false
+    verify:
+      scpi: ""                  # 例: "CURR?"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  set_ovp:
+    scpi: null                  # 例: "VOLT:PROT {value:.4f}"
+    params:
+      value: { type: float, unit: "V", min: 0.0, max: null }
+    verify:
+      scpi: null                # 例: "VOLT:PROT?"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  set_ocp:
+    scpi: null                  # 例: "CURR:PROT {value:.4f}"
+    params:
+      value: { type: float, unit: "A", min: 0.0, max: null }
+    verify:
+      scpi: null                # 例: "CURR:PROT?"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  clear_protection:
+    scpi: null                  # 例: "OUTP:PROT:CLE"
+
+  set_output:
+    scpi: ""                    # 例: "OUTP {state}"
+    params:
+      state: { type: enum, values: ["ON", "OFF"] }
+    needs_opc: false
+    verify:
+      scpi: ""                  # 例: "OUTP?"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  measure_voltage:
+    scpi: ""                    # 例: "MEAS:VOLT?"
+    returns: { type: float, unit: "V" }
+
+  measure_current:
+    scpi: ""                    # 例: "MEAS:CURR?"
+    returns: { type: float, unit: "A" }
+
+extra_commands: {}
+  # 機種固有コマンドがあれば以下に追加
+  # set_remote_sense:
+  #   scpi: "VOLT:SENS:SOUR {mode}"
+  #   params:
+  #     mode: { type: enum, values: ["INT", "EXT"] }
+
+quirks:
+  - "TODO: 出力ON後の電圧安定待ち時間（例: 100ms）を取説から確認して記載"
+  - "TODO: 終了時にローカル制御へ戻すコマンド（例: SYST:LOC）が必要か確認"

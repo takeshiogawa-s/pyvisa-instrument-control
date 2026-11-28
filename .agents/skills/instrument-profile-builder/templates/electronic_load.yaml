@@ -1,0 +1,114 @@
+# ==============================================================================
+# Instrument Profile Template: Electronic Load
+# ==============================================================================
+schema_version: "1.0"
+
+instrument:
+  id: ""                        # 例: kikusui_plz205w
+  manufacturer: ""              # 例: KIKUSUI
+  model: ""                     # 例: PLZ205W
+  category: "electronic_load"
+  channels: 1
+  idn_expected_regex: ""        # 例: "^KIKUSUI,PLZ205W,"
+  comm_defaults:
+    read_termination: "\n"
+    write_termination: "\n"
+    timeout_ms: 5000
+
+safety:
+  shutdown_priority: 10         # 原則としてDC電源(20)より先に負荷をOFFにする
+  safe_state_commands:
+    - "INP OFF"                 # 機種により "OUTP OFF" の場合あり。取説で確認すること
+  error_query: "SYST:ERR?"
+
+commands:
+  select_channel:
+    scpi: null                  # 多ch電子負荷の場合のみ記載
+    params:
+      ch: { type: int, min: 1, max: 1 }
+
+  set_mode:
+    scpi: ""                    # 例: "FUNC {mode}" または "MODE {mode}"
+    params:
+      mode: { type: enum, values: ["CC", "CV", "CR", "CP"] }
+    needs_opc: false
+    verify:
+      scpi: ""                  # 例: "FUNC?" または "MODE?"
+      param: "mode"
+
+  set_current:
+    scpi: ""                    # 例: "CURR {value:.4f}"
+    params:
+      value: { type: float, unit: "A", min: 0.0, max: null }
+    verify:
+      scpi: ""                  # 例: "CURR?"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  set_voltage:
+    scpi: null                  # 例: "VOLT {value:.4f}"
+    params:
+      value: { type: float, unit: "V", min: 0.0, max: null }
+    verify:
+      scpi: null                # 例: "VOLT?"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  set_resistance:
+    scpi: null                  # 例: "RES {value:.4f}"
+    params:
+      value: { type: float, unit: "Ohm", min: 0.0, max: null }
+    verify:
+      scpi: null                # 例: "RES?"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  set_power:
+    scpi: null                  # 例: "POW {value:.4f}"
+    params:
+      value: { type: float, unit: "W", min: 0.0, max: null }
+    verify:
+      scpi: null                # 例: "POW?"
+      param: "value"
+      rel_tol: 1.0e-3
+      abs_tol: 1.0e-3
+
+  set_current_range:
+    scpi: null                  # 例: "CURR:RANG {range}" (LOW/MED/HIGH 等)
+    params:
+      range: { type: str }
+
+  set_slew_rate:
+    scpi: null                  # 例: "CURR:SLEW {value:.4f}"
+    params:
+      value: { type: float, unit: "A/us", min: 0.0, max: null }
+
+  set_input:
+    scpi: ""                    # 例: "INP {state}"
+    params:
+      state: { type: enum, values: ["ON", "OFF"] }
+    verify:
+      scpi: ""                  # 例: "INP?"
+      param: "state"
+      map: { "ON": ["1", "ON"], "OFF": ["0", "OFF"] }
+
+  measure_voltage:
+    scpi: ""                    # 例: "MEAS:VOLT?"
+    returns: { type: float, unit: "V" }
+
+  measure_current:
+    scpi: ""                    # 例: "MEAS:CURR?"
+    returns: { type: float, unit: "A" }
+
+  measure_power:
+    scpi: null                  # 例: "MEAS:POW?"
+    returns: { type: float, unit: "W" }
+
+extra_commands: {}
+
+quirks:
+  - "TODO: モード切替(CC/CV等)やレンジ切替は入力OFF時のみ可能か確認して記載"
+  - "TODO: 負荷電流変更後の安定待ち時間やショート保護の挙動を記載"
